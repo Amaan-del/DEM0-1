@@ -366,7 +366,9 @@ body{background:#0b1711;color:#eee9d9}
 }
 
 /* Match the bright green wheel shown in the opening intro. */
-.orbit-core{display:grid;place-items:center;width:clamp(58px,16vw,136px);aspect-ratio:1;box-sizing:border-box;border:1px solid #d7dbc0;border-radius:24%;background:linear-gradient(145deg,#c5cb9b 0%,#9ba77b 58%,#78865f 100%);color:#f7f5e9;font:700 clamp(38px,10vw,86px)/1 Arial,sans-serif;text-shadow:0 2px 5px #33412d55;box-shadow:inset 0 2px 5px #edf0d477,0 7px 18px #001b0b44;animation:wheel-clockwise 15s linear infinite}
+.orbit-core{display:grid;place-items:center;width:clamp(58px,16vw,136px);aspect-ratio:1;box-sizing:border-box;border:1px solid #c7a568a8;border-radius:50%;background:radial-gradient(circle at 34% 26%,#d9ddc588 0%,#99a27a 24%,#53644a 58%,#17291e 100%);color:#e2c784;box-shadow:inset 0 2px 16px #f4e8c42b,inset 0 -12px 24px #09170e88,0 10px 28px #0005,0 0 42px #c5cb9b1c;animation:wheel-clockwise 32s linear infinite}
+.orbit-core>span{font:400 clamp(30px,7vw,66px)/1 Georgia,serif;text-shadow:0 0 18px #f2d48a66;animation:orb-glint 3.8s ease-in-out infinite}
+@keyframes orb-glint{0%,100%{opacity:.72;transform:scale(.92)}50%{opacity:1;transform:scale(1.08)}}
 .intro-orbit .orbit-ring{border-color:#d2bd7d36}
 .intro-orbit .ring-b{border-color:#c5c99b4a}
 @media(max-width:640px){.intro-orbit{width:130px;right:18px;bottom:10px}.intro-row{padding-bottom:150px}}
@@ -394,4 +396,5 @@ main{perspective:1500px;perspective-origin:50% 18%}
   .photo,.hotel-details article,.location-details,.contact-form-wrap{transition:none}
   .photo,.hotel-details article,.location-details,.contact-form-wrap{transform:none}
   .orbit-ring{animation:none}
+  .orbit-core,.orbit-core>span{animation:none}
 }
