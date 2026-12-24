@@ -343,3 +343,24 @@ body{background:#0b1711;color:#eee9d9}
   .contact-form-wrap{padding:21px 15px}
   .port-footer .brand-mark{width:36px;height:36px}
 }
+
+/* Keep the intro wheel clear of the copy on narrow screens. */
+@media(max-width:640px){
+  .intro-row{padding-bottom:118px}
+  .intro-row:after{top:auto;right:22px;bottom:18px;font-size:88px;opacity:.55}
+}
+@media(max-width:380px){
+  .intro-row{padding-bottom:108px}
+  .intro-row:after{right:19px;bottom:15px;font-size:78px}
+}
+
+/* Reuse the opening wheel motif in the page intro. */
+.intro-row:after{content:none}
+.intro-orbit{width:min(24vw,240px);right:7%;top:50%;transform:translateY(-50%);opacity:.42;z-index:0;animation:none}
+.intro-row>.eyebrow,.intro-row>h2,.intro-row>.intro-copy{position:relative;z-index:1}
+@media(max-width:640px){
+  .intro-orbit{width:94px;right:22px;top:auto;bottom:16px;transform:none;opacity:.4}
+}
+@media(max-width:380px){
+  .intro-orbit{width:78px;right:19px;bottom:15px}
+}
