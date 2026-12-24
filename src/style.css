@@ -371,3 +371,27 @@ body{background:#0b1711;color:#eee9d9}
 .intro-orbit .ring-b{border-color:#c5c99b4a}
 @media(max-width:640px){.intro-orbit{width:130px;right:18px;bottom:10px}.intro-row{padding-bottom:150px}}
 @media(max-width:380px){.intro-orbit{width:118px;right:16px;bottom:10px}.intro-row{padding-bottom:138px}}
+
+/* Soft 3D depth for the retreat galleries and scroll reveals. */
+main{perspective:1500px;perspective-origin:50% 18%}
+.reveal-section{transform:translateY(28px) rotateX(1.4deg);transform-origin:50% 0;transform-style:preserve-3d}
+.reveal-section.is-visible{transform:translateY(0) rotateX(0)}
+.photo{transform:perspective(1100px) rotateX(0) rotateY(0) translateZ(0);transform-style:preserve-3d;transition:transform .65s cubic-bezier(.2,.7,.2,1),box-shadow .65s ease}
+.photo figcaption{transform:translateZ(14px)}
+.photo:hover{transform:perspective(1100px) rotateX(2deg) rotateY(-2deg) translateZ(8px);box-shadow:0 22px 38px #0005}
+.hotel-gallery .photo:nth-child(even):hover,.dining-gallery .photo:nth-child(even):hover{transform:perspective(1100px) rotateX(2deg) rotateY(2deg) translateZ(8px)}
+.hotel-details article,.location-details,.contact-form-wrap{transform:perspective(1000px) translateZ(0);transform-style:preserve-3d;transition:transform .5s ease,box-shadow .5s ease}
+.hotel-details article:hover,.location-details:hover,.contact-form-wrap:hover{transform:perspective(1000px) translateY(-4px) translateZ(9px);box-shadow:0 16px 30px #0003}
+.orbit-ring{transform-style:preserve-3d;animation-name:orbit-depth}
+@keyframes orbit-depth{from{transform:rotateX(62deg) rotateZ(0deg)}to{transform:rotateX(62deg) rotateZ(360deg)}}
+@media(max-width:640px){
+  .photo:hover,.hotel-gallery .photo:nth-child(even):hover,.dining-gallery .photo:nth-child(even):hover{transform:none;box-shadow:none}
+  .hotel-details article:hover,.location-details:hover,.contact-form-wrap:hover{transform:none;box-shadow:none}
+  .reveal-section{transform:translateY(18px)}
+  .reveal-section.is-visible{transform:translateY(0)}
+}
+@media(prefers-reduced-motion:reduce){
+  .photo,.hotel-details article,.location-details,.contact-form-wrap{transition:none}
+  .photo,.hotel-details article,.location-details,.contact-form-wrap{transform:none}
+  .orbit-ring{animation:none}
+}
