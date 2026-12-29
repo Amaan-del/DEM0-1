@@ -3,7 +3,27 @@
   "private": true,
   "version": "1.0.0",
   "type": "module",
-  "scripts": { "dev": "concurrently -k \"vite\" \"node server/index.js\"", "build": "vite build", "preview": "vite preview", "start": "node server/index.js", "start:server": "node server/index.js" },
-  "dependencies": { "@vitejs/plugin-react": "latest", "vite": "latest", "react": "latest", "react-dom": "latest", "lucide-react": "latest", "framer-motion": "latest", "express": "^5.1.0", "nodemailer": "^7.0.3", "dotenv": "^16.6.1", "concurrently": "^9.2.0" },
-  "devDependencies": {}
+  "scripts": {
+    "dev": "concurrently -k \"vite\" \"node server/index.js\"",
+    "build": "vite build",
+    "preview": "vite preview",
+    "start": "node server/index.js",
+    "start:server": "node server/index.js"
+  },
+  "dependencies": {
+    "@aws-sdk/client-s3": "^3.1198.0",
+    "@aws-sdk/s3-request-presigner": "^3.1198.0",
+    "@vitejs/plugin-react": "latest",
+    "concurrently": "^9.2.0",
+    "dotenv": "^16.6.1",
+    "express": "^5.1.0",
+    "framer-motion": "latest",
+    "lucide-react": "latest",
+    "multer": "^2.5.0",
+    "nodemailer": "^7.0.3",
+    "pg": "^8.23.1",
+    "react": "latest",
+    "react-dom": "latest",
+    "vite": "latest"
+  }
 }

@@ -8,7 +8,9 @@ Responsive React portfolio for Saakhuvan Eco Retreat. It uses the logo and prope
 2. In this folder, run `npm install`.
 3. Run `npm run dev` and open the Vite URL it prints.
 
-The contact form posts to the local Express service. To enable email, copy `.env.example` to `.env` and enter the client's SMTP credentials and receiving address. Keep `.env` private; never put SMTP credentials in React or commit the file. If SMTP is not configured, the form directs the visitor to the client's Instagram account.
+The contact form posts to the local Express service. Each enquiry is saved to PostgreSQL and emailed to the retreat team when SMTP is configured. Copy `.env.example` to `.env` and enter the PostgreSQL connection string, admin password, and SMTP settings. Keep `.env` private; never put these secrets in React or commit the file. Open `/admin` and enter `ADMIN_KEY` to view the latest 500 enquiries. For hosted PostgreSQL providers that require SSL, set `DATABASE_SSL=true`.
+
+Visitors can attach up to three PDF, PNG, or JPEG files (5 MB each). Files are stored in a private Neon Object Storage bucket named `enquiries`; the admin page returns short-lived download links. Create that bucket on the Neon branch, then set `AWS_ENDPOINT_URL_S3`, `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY`, `AWS_REGION`, and `S3_BUCKET` in `.env` and the Render environment. Use a fresh Neon storage credential with `storage:read` and `storage:write` scopes. Rotate any storage keys shared in chat before adding credentials.
 
 ## Client details to confirm
 
