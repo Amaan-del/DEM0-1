@@ -15,18 +15,10 @@ services:
         value: "true"
       - key: ADMIN_KEY
         sync: false
-      - key: SMTP_HOST
+      - key: RESEND_API_KEY
         sync: false
-      - key: SMTP_PORT
-        sync: false
-      - key: SMTP_SECURE
-        value: "false"
-      - key: SMTP_USER
-        sync: false
-      - key: SMTP_PASS
-        sync: false
-      - key: MAIL_FROM
-        sync: false
+      - key: RESEND_FROM
+        value: Saakhuvan enquiries <onboarding@resend.dev>
       - key: CONTACT_TO
         sync: false
       - key: AWS_ENDPOINT_URL_S3

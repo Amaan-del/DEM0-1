@@ -1,6 +1,5 @@
 import 'dotenv/config';
 import express from 'express';
-import nodemailer from 'nodemailer';
 import path from 'node:path';
 import { randomUUID } from 'node:crypto';
 import pg from 'pg';
@@ -117,23 +116,25 @@ app.post('/api/contact', upload.array('attachments', 3), async (req, res) => {
     }
 
     let emailSent = false;
-    const required = ['SMTP_HOST', 'SMTP_PORT', 'SMTP_USER', 'SMTP_PASS', 'CONTACT_TO', 'MAIL_FROM'];
-    if (required.every((key) => process.env[key])) {
+    if (process.env.RESEND_API_KEY && process.env.CONTACT_TO) {
       try {
-        const transporter = nodemailer.createTransport({
-          host: process.env.SMTP_HOST,
-          port: Number(process.env.SMTP_PORT),
-          secure: process.env.SMTP_SECURE === 'true',
-          auth: { user: process.env.SMTP_USER, pass: process.env.SMTP_PASS }
-        });
         const fileNames = preparedFiles.map(({ file }) => safeFilename(file.originalname));
-        await transporter.sendMail({
-          from: process.env.MAIL_FROM,
-          to: process.env.CONTACT_TO,
-          replyTo: { name: name.trim(), address: email.trim() },
-          subject: `Saakhuvan enquiry: ${subject.trim()}`,
-          text: `Enquiry #${enquiry.id}\nName: ${name.trim()}\nEmail: ${email.trim()}\nPhone: ${phone.trim() || 'Not provided'}\nTopic: ${subject.trim()}\nAttachments: ${fileNames.length ? fileNames.join(', ') : 'None'}\n\n${message.trim()}`
+        const response = await fetch('https://api.resend.com/emails', {
+          method: 'POST',
+          headers: {
+            Authorization: `Bearer ${process.env.RESEND_API_KEY}`,
+            'Content-Type': 'application/json'
+          },
+          body: JSON.stringify({
+            from: process.env.RESEND_FROM || 'Saakhuvan enquiries <onboarding@resend.dev>',
+            to: [process.env.CONTACT_TO],
+            reply_to: email.trim(),
+            subject: `Saakhuvan enquiry: ${subject.trim()}`,
+            text: `Enquiry #${enquiry.id}\nName: ${name.trim()}\nEmail: ${email.trim()}\nPhone: ${phone.trim() || 'Not provided'}\nTopic: ${subject.trim()}\nAttachments: ${fileNames.length ? fileNames.join(', ') : 'None'}\n\n${message.trim()}`
+          }),
+          signal: AbortSignal.timeout(15000)
         });
+        if (!response.ok) throw new Error(`Resend API returned ${response.status}`);
         emailSent = true;
       } catch (err) {
         console.error('Contact email failed:', err.message);
