@@ -1,7 +1,7 @@
 import 'dotenv/config';
 import express from 'express';
 import path from 'node:path';
-import { randomUUID } from 'node:crypto';
+import { createHmac, randomUUID, timingSafeEqual } from 'node:crypto';
 import pg from 'pg';
 import multer from 'multer';
 import { DeleteObjectCommand, GetObjectCommand, PutObjectCommand, S3Client } from '@aws-sdk/client-s3';
@@ -21,6 +21,36 @@ const allowedTypes = new Map([
   ['image/png', { extension: 'png', signature: (bytes) => bytes.subarray(0, 8).equals(Buffer.from([137, 80, 78, 71, 13, 10, 26, 10])) }],
   ['image/jpeg', { extension: 'jpg', signature: (bytes) => bytes[0] === 0xff && bytes[1] === 0xd8 && bytes[2] === 0xff }]
 ]);
+const adminCookieName = 'saakhuvan_admin';
+const adminCookieMaxAge = 60 * 60 * 24 * 365 * 10;
+function adminSessionToken(adminKey) {
+  return createHmac('sha256', adminKey).update('saakhuvan-enquiry-admin-session-v1').digest('base64url');
+}
+function secureEquals(left, right) {
+  const a = Buffer.from(String(left));
+  const b = Buffer.from(String(right));
+  return a.length === b.length && timingSafeEqual(a, b);
+}
+function readCookie(req, name) {
+  const prefix = `${name}=`;
+  const pair = (req.headers.cookie || '').split(';').map((part) => part.trim()).find((part) => part.startsWith(prefix));
+  if (!pair) return '';
+  try {
+    return decodeURIComponent(pair.slice(prefix.length));
+  } catch {
+    return '';
+  }
+}
+function setAdminCookie(res, token, maxAge = adminCookieMaxAge) {
+  res.setHeader('Set-Cookie', `${adminCookieName}=${encodeURIComponent(token)}; Path=/; Max-Age=${maxAge}; HttpOnly; Secure; SameSite=Strict`);
+}
+function clearAdminCookie(res) {
+  res.setHeader('Set-Cookie', `${adminCookieName}=; Path=/; Max-Age=0; HttpOnly; Secure; SameSite=Strict`);
+}
+function isAdminAuthenticated(req, adminKey) {
+  const session = readCookie(req, adminCookieName);
+  return Boolean(session) && secureEquals(session, adminSessionToken(adminKey));
+}
 const storageConfigured = () => ['AWS_ENDPOINT_URL_S3', 'AWS_ACCESS_KEY_ID', 'AWS_SECRET_ACCESS_KEY', 'AWS_REGION', 'S3_BUCKET'].every((key) => process.env[key]);
 const s3 = storageConfigured() ? new S3Client({
   endpoint: process.env.AWS_ENDPOINT_URL_S3,
@@ -147,10 +177,26 @@ app.post('/api/contact', upload.array('attachments', 3), async (req, res) => {
   }
 });
 
+app.post('/api/admin/login', (req, res) => {
+  const adminKey = process.env.ADMIN_KEY;
+  if (!adminKey) return res.status(503).json({ error: 'Admin access is not configured.' });
+  if (typeof req.body?.password !== 'string' || !secureEquals(req.body.password, adminKey)) {
+    return res.status(401).json({ error: 'Incorrect admin password.' });
+  }
+  setAdminCookie(res, adminSessionToken(adminKey));
+  return res.json({ ok: true });
+});
+
+app.post('/api/admin/logout', (_req, res) => {
+  clearAdminCookie(res);
+  return res.json({ ok: true });
+});
+
 app.get('/api/submissions', async (req, res) => {
   const adminKey = process.env.ADMIN_KEY;
   if (!adminKey) return res.status(503).json({ error: 'Admin access is not configured.' });
-  if (req.get('x-admin-key') !== adminKey) return res.status(401).json({ error: 'Incorrect admin password.' });
+  if (!isAdminAuthenticated(req, adminKey)) return res.status(401).json({ error: 'Admin session required.' });
+  res.set('Cache-Control', 'no-store');
   try {
     await ensureSchema();
     const result = await pool.query('SELECT id, name, email, phone, subject, message, created_at FROM enquiries ORDER BY created_at DESC LIMIT 500');
