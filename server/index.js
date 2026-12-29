@@ -42,10 +42,10 @@ function readCookie(req, name) {
   }
 }
 function setAdminCookie(res, token, maxAge = adminCookieMaxAge) {
-  res.setHeader('Set-Cookie', `${adminCookieName}=${encodeURIComponent(token)}; Path=/; Max-Age=${maxAge}; HttpOnly; Secure; SameSite=Strict`);
+  res.setHeader('Set-Cookie', `${adminCookieName}=${encodeURIComponent(token)}; Path=/; Max-Age=${maxAge}; HttpOnly; Secure; SameSite=Lax`);
 }
 function clearAdminCookie(res) {
-  res.setHeader('Set-Cookie', `${adminCookieName}=; Path=/; Max-Age=0; HttpOnly; Secure; SameSite=Strict`);
+  res.setHeader('Set-Cookie', `${adminCookieName}=; Path=/; Max-Age=0; HttpOnly; Secure; SameSite=Lax`);
 }
 function isAdminAuthenticated(req, adminKey) {
   const session = readCookie(req, adminCookieName);
