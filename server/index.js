@@ -81,16 +81,6 @@ async function ensureSchema() {
       size_bytes INTEGER NOT NULL,
       created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
     )`);
-    await pool.query(`CREATE TABLE IF NOT EXISTS guest_feedback (
-      id BIGSERIAL PRIMARY KEY,
-      display_name TEXT NOT NULL,
-      rating SMALLINT NOT NULL CHECK (rating BETWEEN 1 AND 5),
-      comment TEXT NOT NULL,
-      consent_to_publish BOOLEAN NOT NULL DEFAULT FALSE,
-      status TEXT NOT NULL DEFAULT 'pending' CHECK (status IN ('pending', 'approved', 'hidden')),
-      created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
-      moderated_at TIMESTAMPTZ
-    )`);
   })();
   await schemaReady;
 }
@@ -98,46 +88,6 @@ async function ensureSchema() {
 function safeFilename(filename) {
   return path.basename(filename).replace(/[^a-zA-Z0-9._-]/g, '_').slice(-120) || 'attachment';
 }
-
-app.get('/api/guest-feedback', async (_req, res) => {
-  res.set('Cache-Control', 'no-store');
-  try {
-    await ensureSchema();
-    const result = await pool.query(
-      `SELECT id, display_name, rating, comment, created_at
-       FROM guest_feedback WHERE status = 'approved'
-       ORDER BY created_at DESC LIMIT 12`
-    );
-    return res.json({ feedback: result.rows });
-  } catch (err) {
-    console.error('Could not read guest feedback:', err.message);
-    return res.status(503).json({ error: 'Guest feedback is temporarily unavailable.' });
-  }
-});
-
-app.post('/api/guest-feedback', async (req, res) => {
-  const { displayName, rating, comment, consentToPublish, website = '' } = req.body || {};
-  if (website) return res.status(202).json({ ok: true });
-  if (typeof displayName !== 'string' || typeof comment !== 'string' ||
-      !Number.isInteger(Number(rating)) || Number(rating) < 1 || Number(rating) > 5 ||
-      typeof consentToPublish !== 'boolean' || !consentToPublish ||
-      !displayName.trim() || displayName.trim().length > 80 ||
-      !comment.trim() || comment.trim().length > 1200) {
-    return res.status(400).json({ error: 'Please enter your name, a 1–5 star rating, a short comment, and permission to publish it.' });
-  }
-  try {
-    await ensureSchema();
-    await pool.query(
-      `INSERT INTO guest_feedback (display_name, rating, comment, consent_to_publish)
-       VALUES ($1, $2, $3, TRUE)`,
-      [displayName.trim(), Number(rating), comment.trim()]
-    );
-    return res.status(201).json({ ok: true });
-  } catch (err) {
-    console.error('Could not save guest feedback:', err.message);
-    return res.status(503).json({ error: 'We could not save your feedback right now. Please try again later.' });
-  }
-});
 
 app.post('/api/contact', upload.array('attachments', 3), async (req, res) => {
   const { name, email, phone = '', subject = 'General enquiry', message, website = '' } = req.body || {};
@@ -240,47 +190,6 @@ app.post('/api/admin/login', (req, res) => {
 app.post('/api/admin/logout', (_req, res) => {
   clearAdminCookie(res);
   return res.json({ ok: true });
-});
-
-app.get('/api/admin/guest-feedback', async (req, res) => {
-  const adminKey = process.env.ADMIN_KEY;
-  if (!adminKey) return res.status(503).json({ error: 'Admin access is not configured.' });
-  if (!isAdminAuthenticated(req, adminKey)) return res.status(401).json({ error: 'Admin session required.' });
-  res.set('Cache-Control', 'no-store');
-  try {
-    await ensureSchema();
-    const result = await pool.query(
-      `SELECT id, display_name, rating, comment, status, created_at
-       FROM guest_feedback ORDER BY CASE status WHEN 'pending' THEN 0 ELSE 1 END, created_at DESC LIMIT 200`
-    );
-    return res.json({ feedback: result.rows });
-  } catch (err) {
-    console.error('Could not read admin guest feedback:', err.message);
-    return res.status(503).json({ error: 'Could not load guest feedback.' });
-  }
-});
-
-app.patch('/api/admin/guest-feedback/:id', async (req, res) => {
-  const adminKey = process.env.ADMIN_KEY;
-  if (!adminKey) return res.status(503).json({ error: 'Admin access is not configured.' });
-  if (!isAdminAuthenticated(req, adminKey)) return res.status(401).json({ error: 'Admin session required.' });
-  const { status } = req.body || {};
-  if (!/^\d+$/.test(req.params.id) || !['approved', 'hidden'].includes(status)) {
-    return res.status(400).json({ error: 'Invalid feedback update.' });
-  }
-  try {
-    await ensureSchema();
-    const result = await pool.query(
-      `UPDATE guest_feedback SET status = $1, moderated_at = NOW() WHERE id = $2
-       RETURNING id, display_name, rating, comment, status, created_at`,
-      [status, req.params.id]
-    );
-    if (!result.rowCount) return res.status(404).json({ error: 'Feedback not found.' });
-    return res.json({ feedback: result.rows[0] });
-  } catch (err) {
-    console.error('Could not moderate guest feedback:', err.message);
-    return res.status(503).json({ error: 'Could not update guest feedback.' });
-  }
 });
 
 app.get('/api/submissions', async (req, res) => {
