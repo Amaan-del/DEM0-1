@@ -48,7 +48,7 @@ function App(){
       <section className="google-reviews" id="guest-reviews"><div><span className="eyebrow">05 — GUEST REVIEWS</span><h2>Words from<br/><i>our guests.</i></h2><p>Read guest feedback on Google, where each review stays with its author and the original listing.</p></div><div className="google-review-links"><a className="google-review-link" href={googleReviewsUrl} target="_blank" rel="noreferrer"><span>Open Saakhuvan reviews on Google</span><ArrowUpRight size={17}/></a><a className="google-review-secondary" href={googleTravelUrl} target="_blank" rel="noreferrer">View the Google Travel listing <ArrowUpRight size={14}/></a></div></section>
       <section className="contact-section" id="contact">
         <div className="contact-left">
-          <span className="eyebrow">05 — CONTACT &amp; DIRECTIONS</span>
+          <span className="eyebrow">06 — CONTACT &amp; DIRECTIONS</span>
           <h2>Come closer<br/>to <i>the forest.</i></h2>
           <p>For room availability, meal options, or local directions, contact the retreat team directly.</p>
           <div className="contact-list">
