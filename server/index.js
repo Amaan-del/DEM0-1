@@ -187,6 +187,31 @@ app.post('/api/admin/login', (req, res) => {
   return res.json({ ok: true });
 });
 
+app.get('/api/google-reviews', async (_req, res) => {
+  const apiKey = process.env.GOOGLE_PLACES_API_KEY;
+  const placeId = process.env.GOOGLE_PLACE_ID;
+  res.set('Cache-Control', 'no-store');
+  if (!apiKey || !placeId) return res.status(503).json({ error: 'Google reviews are not configured.' });
+  try {
+    const response = await fetch(`https://places.googleapis.com/v1/places/${encodeURIComponent(placeId)}`, {
+      headers: { 'X-Goog-Api-Key': apiKey, 'X-Goog-FieldMask': 'id,displayName,rating,userRatingCount,googleMapsUri,reviews' },
+      signal: AbortSignal.timeout(10000)
+    });
+    if (!response.ok) {
+      console.error('Google Places request failed:', response.status);
+      return res.status(502).json({ error: 'Could not load Google reviews.' });
+    }
+    const place = await response.json();
+    if (typeof place.rating !== 'number' || !Array.isArray(place.reviews)) {
+      return res.status(404).json({ error: 'Google reviews were not found for this place.' });
+    }
+    return res.json({ rating: place.rating, userRatingCount: place.userRatingCount || 0, googleMapsUri: place.googleMapsUri, reviews: place.reviews });
+  } catch (err) {
+    console.error('Google Places request failed:', err.message);
+    return res.status(502).json({ error: 'Could not load Google reviews.' });
+  }
+});
+
 app.post('/api/admin/logout', (_req, res) => {
   clearAdminCookie(res);
   return res.json({ ok: true });
