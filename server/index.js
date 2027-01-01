@@ -51,7 +51,8 @@ function isAdminAuthenticated(req, adminKey) {
   const session = readCookie(req, adminCookieName);
   return Boolean(session) && secureEquals(session, adminSessionToken(adminKey));
 }
-const storageConfigured = () => ['AWS_ENDPOINT_URL_S3', 'AWS_ACCESS_KEY_ID', 'AWS_SECRET_ACCESS_KEY', 'AWS_REGION', 'S3_BUCKET'].every((key) => process.env[key]);
+const storageBucket = process.env.S3_BUCKET?.trim() || 'enquiries';
+const storageConfigured = () => ['AWS_ENDPOINT_URL_S3', 'AWS_ACCESS_KEY_ID', 'AWS_SECRET_ACCESS_KEY', 'AWS_REGION'].every((key) => process.env[key]);
 const s3 = storageConfigured() ? new S3Client({
   endpoint: process.env.AWS_ENDPOINT_URL_S3,
   region: process.env.AWS_REGION,
@@ -163,7 +164,7 @@ app.post('/api/contact', upload.array('attachments', 3), async (req, res) => {
         const filename = safeFilename(file.originalname);
         const objectKey = `enquiries/${randomUUID()}.${extension}`;
         await s3.send(new PutObjectCommand({
-          Bucket: process.env.S3_BUCKET,
+          Bucket: storageBucket,
           Key: objectKey,
           Body: file.buffer,
           ContentType: contentType,
@@ -176,7 +177,7 @@ app.post('/api/contact', upload.array('attachments', 3), async (req, res) => {
         );
       }
     } catch (err) {
-      await Promise.allSettled(storedObjects.map((Key) => s3.send(new DeleteObjectCommand({ Bucket: process.env.S3_BUCKET, Key }))));
+      await Promise.allSettled(storedObjects.map((Key) => s3.send(new DeleteObjectCommand({ Bucket: storageBucket, Key }))));
       await pool.query('DELETE FROM enquiries WHERE id = $1', [enquiry.id]);
       throw err;
     }
@@ -243,7 +244,7 @@ app.get('/api/submissions', async (req, res) => {
     const grouped = new Map();
     for (const attachment of attachments) {
       const url = s3 && storageConfigured()
-        ? await getSignedUrl(s3, new GetObjectCommand({ Bucket: process.env.S3_BUCKET, Key: attachment.object_key }), { expiresIn: 900 })
+        ? await getSignedUrl(s3, new GetObjectCommand({ Bucket: storageBucket, Key: attachment.object_key }), { expiresIn: 900 })
         : null;
       const entry = { id: attachment.id, filename: attachment.filename, contentType: attachment.content_type, sizeBytes: attachment.size_bytes, url };
       grouped.set(attachment.enquiry_id, [...(grouped.get(attachment.enquiry_id) || []), entry]);
