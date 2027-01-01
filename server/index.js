@@ -95,12 +95,16 @@ async function ensureSchema() {
     await pool.query(`CREATE TABLE IF NOT EXISTS enquiry_attachments (
       id BIGSERIAL PRIMARY KEY,
       enquiry_id BIGINT NOT NULL REFERENCES enquiries(id) ON DELETE CASCADE,
-      object_key TEXT NOT NULL UNIQUE,
+      object_key TEXT UNIQUE,
       filename TEXT NOT NULL,
       content_type TEXT NOT NULL,
       size_bytes INTEGER NOT NULL,
+      data BYTEA,
       created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
     )`);
+    await pool.query(`ALTER TABLE enquiry_attachments
+      ALTER COLUMN object_key DROP NOT NULL,
+      ADD COLUMN IF NOT EXISTS data BYTEA`);
   })();
   await schemaReady;
 }
@@ -137,9 +141,6 @@ app.post('/api/contact', upload.array('attachments', 3), async (req, res) => {
   if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
     return res.status(400).json({ error: 'Please enter a valid email address.' });
   }
-  if (files.length && !storageConfigured()) {
-    return res.status(503).json({ error: 'File uploads are not configured yet. Please remove attachments and send your enquiry, or try again later.' });
-  }
   const preparedFiles = [];
   for (const file of files) {
     const type = allowedTypes.get(file.mimetype);
@@ -162,19 +163,26 @@ app.post('/api/contact', upload.array('attachments', 3), async (req, res) => {
     try {
       for (const { file, contentType, extension } of preparedFiles) {
         const filename = safeFilename(file.originalname);
-        const objectKey = `enquiries/${randomUUID()}.${extension}`;
-        await s3.send(new PutObjectCommand({
-          Bucket: storageBucket,
-          Key: objectKey,
-          Body: file.buffer,
-          ContentType: contentType,
-          ContentDisposition: `attachment; filename="${filename}"`
-        }));
-        storedObjects.push(objectKey);
-        await pool.query(
-          'INSERT INTO enquiry_attachments (enquiry_id, object_key, filename, content_type, size_bytes) VALUES ($1, $2, $3, $4, $5)',
-          [enquiry.id, objectKey, filename, contentType, file.size]
-        );
+        if (s3) {
+          const objectKey = `enquiries/${randomUUID()}.${extension}`;
+          await s3.send(new PutObjectCommand({
+            Bucket: storageBucket,
+            Key: objectKey,
+            Body: file.buffer,
+            ContentType: contentType,
+            ContentDisposition: `attachment; filename="${filename}"`
+          }));
+          storedObjects.push(objectKey);
+          await pool.query(
+            'INSERT INTO enquiry_attachments (enquiry_id, object_key, filename, content_type, size_bytes) VALUES ($1, $2, $3, $4, $5)',
+            [enquiry.id, objectKey, filename, contentType, file.size]
+          );
+        } else {
+          await pool.query(
+            'INSERT INTO enquiry_attachments (enquiry_id, filename, content_type, size_bytes, data) VALUES ($1, $2, $3, $4, $5)',
+            [enquiry.id, filename, contentType, file.size, file.buffer]
+          );
+        }
       }
     } catch (err) {
       await Promise.allSettled(storedObjects.map((Key) => s3.send(new DeleteObjectCommand({ Bucket: storageBucket, Key }))));
@@ -229,6 +237,32 @@ app.post('/api/admin/logout', (_req, res) => {
   return res.json({ ok: true });
 });
 
+app.get('/api/admin/attachments/:attachmentId', async (req, res) => {
+  const adminKey = process.env.ADMIN_KEY;
+  if (!adminKey) return res.status(503).json({ error: 'Admin access is not configured.' });
+  if (!isAdminAuthenticated(req, adminKey)) return res.status(401).json({ error: 'Admin session required.' });
+  try {
+    await ensureSchema();
+    const result = await pool.query(
+      'SELECT filename, content_type, data FROM enquiry_attachments WHERE id = $1',
+      [req.params.attachmentId]
+    );
+    if (!result.rowCount || !result.rows[0].data) return res.status(404).json({ error: 'Attachment not found.' });
+    const attachment = result.rows[0];
+    res.set({
+      'Content-Type': attachment.content_type,
+      'Content-Length': attachment.data.length,
+      'Content-Disposition': `attachment; filename="${attachment.filename.replace(/["\\\r\n]/g, '_')}"`,
+      'Cache-Control': 'private, no-store',
+      'X-Content-Type-Options': 'nosniff'
+    });
+    return res.send(attachment.data);
+  } catch (err) {
+    console.error('Could not download enquiry attachment:', err.message);
+    return res.status(503).json({ error: 'Could not download attachment.' });
+  }
+});
+
 app.get('/api/submissions', async (req, res) => {
   const adminKey = process.env.ADMIN_KEY;
   if (!adminKey) return res.status(503).json({ error: 'Admin access is not configured.' });
@@ -243,9 +277,9 @@ app.get('/api/submissions', async (req, res) => {
       : [];
     const grouped = new Map();
     for (const attachment of attachments) {
-      const url = s3 && storageConfigured()
+      const url = attachment.object_key && s3 && storageConfigured()
         ? await getSignedUrl(s3, new GetObjectCommand({ Bucket: storageBucket, Key: attachment.object_key }), { expiresIn: 900 })
-        : null;
+        : `/api/admin/attachments/${attachment.id}`;
       const entry = { id: attachment.id, filename: attachment.filename, contentType: attachment.content_type, sizeBytes: attachment.size_bytes, url };
       grouped.set(attachment.enquiry_id, [...(grouped.get(attachment.enquiry_id) || []), entry]);
     }
