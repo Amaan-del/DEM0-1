@@ -70,8 +70,27 @@ async function ensureSchema() {
       phone TEXT NOT NULL DEFAULT '',
       subject TEXT NOT NULL DEFAULT 'General enquiry',
       message TEXT NOT NULL,
+      check_in DATE,
+      check_out DATE,
+      adults SMALLINT,
+      children SMALLINT,
+      rooms SMALLINT,
+      children_ages TEXT NOT NULL DEFAULT '',
+      arrival_time TEXT NOT NULL DEFAULT '',
+      meal_preference TEXT NOT NULL DEFAULT '',
+      special_requests TEXT NOT NULL DEFAULT '',
       created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
     )`);
+    await pool.query(`ALTER TABLE enquiries
+      ADD COLUMN IF NOT EXISTS check_in DATE,
+      ADD COLUMN IF NOT EXISTS check_out DATE,
+      ADD COLUMN IF NOT EXISTS adults SMALLINT,
+      ADD COLUMN IF NOT EXISTS children SMALLINT,
+      ADD COLUMN IF NOT EXISTS rooms SMALLINT,
+      ADD COLUMN IF NOT EXISTS children_ages TEXT NOT NULL DEFAULT '',
+      ADD COLUMN IF NOT EXISTS arrival_time TEXT NOT NULL DEFAULT '',
+      ADD COLUMN IF NOT EXISTS meal_preference TEXT NOT NULL DEFAULT '',
+      ADD COLUMN IF NOT EXISTS special_requests TEXT NOT NULL DEFAULT ''`);
     await pool.query(`CREATE TABLE IF NOT EXISTS enquiry_attachments (
       id BIGSERIAL PRIMARY KEY,
       enquiry_id BIGINT NOT NULL REFERENCES enquiries(id) ON DELETE CASCADE,
@@ -90,13 +109,29 @@ function safeFilename(filename) {
 }
 
 app.post('/api/contact', upload.array('attachments', 3), async (req, res) => {
-  const { name, email, phone = '', subject = 'General enquiry', message, website = '' } = req.body || {};
+  const { name, email, phone = '', subject = 'General enquiry', message, checkIn = '', checkOut = '', adults = '', children = '', rooms = '', childrenAges = '', arrivalTime = '', mealPreference = '', specialRequests = '', website = '' } = req.body || {};
   const files = req.files || [];
   if (website) return res.json({ ok: true });
+  const parseCount = (value, min, max) => {
+    if (value === '') return null;
+    const parsed = Number(value);
+    return Number.isInteger(parsed) && parsed >= min && parsed <= max ? parsed : NaN;
+  };
+  const adultCount = parseCount(adults, 1, 30);
+  const childCount = parseCount(children, 0, 20);
+  const roomCount = parseCount(rooms, 1, 10);
+  const isValidDate = (value) => /^\d{4}-\d{2}-\d{2}$/.test(value) && !Number.isNaN(Date.parse(`${value}T00:00:00.000Z`)) && new Date(`${value}T00:00:00.000Z`).toISOString().slice(0, 10) === value;
+  const isStay = subject === 'A stay at the retreat';
   if (![name, email, message].every((v) => typeof v === 'string' && v.trim()) ||
-      typeof phone !== 'string' || typeof subject !== 'string' ||
-      name.length > 120 || email.length > 254 || message.length > 5000 || phone.length > 40 || subject.length > 120) {
+      ![phone, subject, checkIn, checkOut, childrenAges, arrivalTime, mealPreference, specialRequests].every((v) => typeof v === 'string') ||
+      name.length > 120 || email.length > 254 || message.length > 5000 || phone.length > 40 || subject.length > 120 ||
+      childrenAges.length > 120 || arrivalTime.length > 80 || mealPreference.length > 100 || specialRequests.length > 1500 ||
+      Number.isNaN(adultCount) || Number.isNaN(childCount) || Number.isNaN(roomCount)) {
     return res.status(400).json({ error: 'Please provide a name, valid email, and message.' });
+  }
+  if ((checkIn && !isValidDate(checkIn)) || (checkOut && !isValidDate(checkOut)) || Boolean(checkIn) !== Boolean(checkOut) ||
+      (checkIn && checkOut && checkOut <= checkIn) || (isStay && (!checkIn || !checkOut || !phone.trim() || adultCount === null || roomCount === null))) {
+    return res.status(400).json({ error: 'For a stay enquiry, enter a phone number, valid check-in and check-out dates, at least one adult, and the number of rooms.' });
   }
   if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
     return res.status(400).json({ error: 'Please enter a valid email address.' });
@@ -117,8 +152,9 @@ app.post('/api/contact', upload.array('attachments', 3), async (req, res) => {
   try {
     await ensureSchema();
     const inserted = await pool.query(
-      'INSERT INTO enquiries (name, email, phone, subject, message) VALUES ($1, $2, $3, $4, $5) RETURNING id, created_at',
-      [name.trim(), email.trim(), phone.trim(), subject.trim(), message.trim()]
+      `INSERT INTO enquiries (name, email, phone, subject, message, check_in, check_out, adults, children, rooms, children_ages, arrival_time, meal_preference, special_requests)
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14) RETURNING id, created_at`,
+      [name.trim(), email.trim(), phone.trim(), subject.trim(), message.trim(), checkIn || null, checkOut || null, adultCount, childCount, roomCount, childrenAges.trim(), arrivalTime.trim(), mealPreference.trim(), specialRequests.trim()]
     );
     enquiry = inserted.rows[0];
     const storedObjects = [];
@@ -160,7 +196,7 @@ app.post('/api/contact', upload.array('attachments', 3), async (req, res) => {
             to: [process.env.CONTACT_TO],
             reply_to: email.trim(),
             subject: `Saakhuvan enquiry: ${subject.trim()}`,
-            text: `Enquiry #${enquiry.id}\nName: ${name.trim()}\nEmail: ${email.trim()}\nPhone: ${phone.trim() || 'Not provided'}\nTopic: ${subject.trim()}\nAttachments: ${fileNames.length ? fileNames.join(', ') : 'None'}\n\n${message.trim()}`
+            text: `Enquiry #${enquiry.id}\nName: ${name.trim()}\nEmail: ${email.trim()}\nPhone: ${phone.trim() || 'Not provided'}\nTopic: ${subject.trim()}\nCheck-in: ${checkIn || 'Not provided'}\nCheck-out: ${checkOut || 'Not provided'}\nAdults: ${adultCount ?? 'Not provided'}\nChildren: ${childCount ?? 'Not provided'}\nRooms: ${roomCount ?? 'Not provided'}\nChildren’s ages: ${childrenAges.trim() || 'Not provided'}\nEstimated arrival: ${arrivalTime.trim() || 'Not provided'}\nMeal preference: ${mealPreference.trim() || 'Not provided'}\nSpecial requests: ${specialRequests.trim() || 'None'}\nAttachments: ${fileNames.length ? fileNames.join(', ') : 'None'}\n\nMessage:\n${message.trim()}`
           }),
           signal: AbortSignal.timeout(15000)
         });
@@ -199,7 +235,7 @@ app.get('/api/submissions', async (req, res) => {
   res.set('Cache-Control', 'no-store');
   try {
     await ensureSchema();
-    const result = await pool.query('SELECT id, name, email, phone, subject, message, created_at FROM enquiries ORDER BY created_at DESC LIMIT 500');
+    const result = await pool.query('SELECT id, name, email, phone, subject, message, check_in, check_out, adults, children, rooms, children_ages, arrival_time, meal_preference, special_requests, created_at FROM enquiries ORDER BY created_at DESC LIMIT 500');
     const ids = result.rows.map((row) => row.id);
     const attachments = ids.length
       ? (await pool.query('SELECT id, enquiry_id, object_key, filename, content_type, size_bytes FROM enquiry_attachments WHERE enquiry_id = ANY($1::bigint[]) ORDER BY id', [ids])).rows
