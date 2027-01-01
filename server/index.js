@@ -299,6 +299,7 @@ app.use((err, _req, res, _next) => {
   return res.status(400).json({ error: 'We could not process that request.' });
 });
 
+app.get('/admin', (_req, res) => res.status(404).send('Not found.'));
 app.use(express.static(path.resolve('dist')));
 app.get(/.*/, (_req, res) => res.sendFile(path.resolve('dist/index.html')));
 
