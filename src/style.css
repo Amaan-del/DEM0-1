@@ -437,3 +437,6 @@ main{perspective:1500px;perspective-origin:50% 18%}
   .filter-close,.clear-enquiry-filters{min-height:44px}
   .google-review-link{font-size:14px}
 }
+@media(min-width:641px){
+  .contact-section{grid-template-columns:minmax(0,.8fr) minmax(0,1.2fr);gap:clamp(28px,5vw,72px)}
+}
